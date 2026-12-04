@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xbotox"
+version = "0.1.0"
+description = "Generate X web client transaction IDs from page HTML."
+keywords = [
+    "x",
+    "twitter",
+    "x-client-transaction-id",
+    "transaction-id",
+    "api",
+    "scraper",
+    "automation",
+    "signature",
+]
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Tayyab Kharl", email = "tayyabmahr@gmail.com" }]
+dependencies = ["wreq>=0.13.0"]
+
+[project.urls]
+Homepage = "https://github.com/mahrtayyab/xbotox"
+"Bug Tracker" = "https://github.com/mahrtayyab/xbotox/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = false
