@@ -1,0 +1,5 @@
+
+/dist
+/src/xbotox.egg-info
+*.pyc
+/src/xbotox/__pycache__

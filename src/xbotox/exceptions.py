@@ -25,3 +25,13 @@ class HostNotAllowlistedError(XClientTransactionError):
 
 class ClockError(XClientTransactionError):
     """The token clock value does not fit into the 32-bit field of the payload."""
+
+class SignerNotFoundError(XClientTransactionError):
+    """The signer JS chunk could not be located from the page/entry script."""
+
+class IndicesError(XClientTransactionError):
+    """The KEY_BYTE indices could not be extracted from the signer chunk.
+
+    Usually means X rolled the client and the minification shape changed —
+    update ``indices.INDICES_REGEX`` (and re-derive ``DEFAULT_INDICES``).
+    """

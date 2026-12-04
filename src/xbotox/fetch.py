@@ -15,31 +15,28 @@ DEFAULT_HEADERS = {
 }
 
 
+def default_client(*, timeout: float = 30.0, headers: Optional[Mapping[str, str]] = None) -> wreq.Client:
+    """A browser-emulating client; reuse one across the whole signer chain."""
+    merged = dict(DEFAULT_HEADERS)
+    merged.update(headers or {})
+    return wreq.Client(
+        emulation=wreq.Emulation.Chrome154,
+        headers=merged,
+        timeout=datetime.timedelta(seconds=timeout),
+    )
+
+
 async def fetch_html(
     url: str = "https://x.com/",
     *,
     headers: Optional[Mapping[str, str]] = None,
     timeout: float = 30.0,
-    session: wreq.Client = None,
+    session: Optional[wreq.Client] = None,
 ) -> str:
-    """Return the HTML body of ``url``.
-
-    Args:
-        url: Page to download. Must be an x.com/twitter.com page.
-        headers: Extra/overriding request headers.
-        timeout: Socket timeout in seconds.
-        session: Optional ``wreq.Client`` object.
-    """
+    """Return the HTML body of ``url``."""
     merged = dict(DEFAULT_HEADERS)
     merged.update(headers or {})
-
-    if session is None:
-        session = wreq.Client(
-            emulation=wreq.Emulation.Chrome154,
-            headers=merged,
-            timeout=datetime.timedelta(seconds=timeout),
-        )
-
+    session = session or default_client(timeout=timeout, headers=merged)
     response = await session.get(url, headers=merged)
     status = response.status.as_int()
     if status >= 400:
@@ -54,11 +51,7 @@ async def fetch_keys(
     timeout: float = 30.0,
     session: Any = None,
 ) -> PageKeys:
-    """Download ``url`` and extract :class:`~xclient_tid.PageKeys` from it.
-
-    Raises:
-        PageKeyError: if the document carries no usable key material.
-    """
+    """Download ``url`` and extract :class:`PageKeys` from it."""
     return PageKeys.from_html(
         await fetch_html(url, headers=headers, timeout=timeout, session=session)
     )

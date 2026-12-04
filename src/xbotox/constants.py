@@ -10,8 +10,7 @@ _PATH_D_RE = re.compile(r'<path[^>]*\sd="([^"]+)"')
 _ANY_D_RE = re.compile(r'\sd="([^"]+)"')
 _ID_RE = re.compile(r'id="loading-x-anim-(\d)"')
 
-
-#: Unix epoch (seconds) that the token clock is relative to: 2023-05-01T00:00:00Z.
+#: Unix epoch (seconds) that the token clock is relative to: 2023-05-01T07:00:00Z.
 EPOCH_SECONDS = 1682924400
 EPOCH_OFFSET_MS = EPOCH_SECONDS * 1000
 
@@ -33,16 +32,8 @@ TOKEN_BYTES = 70
 #: Length of a base64 (unpadded) encoded token.
 TOKEN_LENGTH = 94
 
-# Recovered by instrumenting ``Math.round`` / ``getAttribute`` in the live page and
-# solving the resulting system over six independent page loads. These are properties
-# of the *build*, not of the protocol: re-derive them if the client is rolled over.
-#
-#   key_bytes[ROW_INDEX] % 16                -> which row of the chosen SVG frame
-#   key_bytes[FRAME_INDEX] % 4               -> which of the four loading-x-anim SVGs
-#   product(key_bytes[i] % 16 for i in ...)  -> raw frame time, rounded to 10
-ROW_INDEX = 39
-FRAME_INDEX = 5
-FRAME_TIME_INDICES = (3, 17, 35)
+# NOTE: the build-specific KEY_BYTE indices (row / frame / frame_time) now live
+# in ``indices.py`` as ``DEFAULT_INDICES`` and are recovered dynamically there.
 
 #: Hosts that receive the header, as seen in the client's ``ic`` regexp.
 ALLOWED_HOSTS_PATTERN = r"^(?:jf|grok|api|mobile)\.(?:twitter|x)\.com$"
@@ -50,14 +41,23 @@ ALLOWED_HOSTS_PATTERN = r"^(?:jf|grok|api|mobile)\.(?:twitter|x)\.com$"
 #: Hosts explicitly excluded even though they would otherwise match (client's ``ac``).
 EXCLUDED_HOSTS_PATTERN = r"^caps\.(?:twitter|x)\.com$"
 
-#: ``jf.*`` traffic is signed with this constant (path, method) pair, whatever the
-#: actual request looked like. This is why ``jf.x.com/onboarding/web/landing`` is
-#: signed as ``PATCH jf``.
+#: ``jf.*`` traffic is signed with this constant (path, method) pair.
 JF_HOST_SUFFIX = ".jf.x.com"
 JF_HOST = "jf.x.com"
 JF_PATH = "jf"
 JF_METHOD = "PATCH"
+# Current build (verified live): row 39, frame_time (31, 19, 41). FALLBACK ONLY.
 
+INDICES_REGEX = re.compile(r"\(\w{1}\[(\d{1,2})\],\s*16\)")
+_SIGNER_MARKERS = ("16829244", "obfiowerehiring")
+
+_ENTRY_URL_RE = re.compile(r"https://abs\.twimg\.com/x-web/x-web/entry-client-[\w-]+\.js")
+_TID_WIRING_RE = re.compile(r"getClientTransactionId:\(\w+,\w+\)=>(\w+)\(")
+_ONDEMAND_RE = re.compile(r",(\d+):[\"']ondemand\.s[\"']")
+_ONDEMAND_HASH = r',{}:"([0-9a-f]+)"'
+_IMPORT_RE = re.compile(r"""(?:from|import\()\s*["'`]([^"'`]+\.js)["'`]""")
+_MAPDEPS_RE = re.compile(r"m\.f\|\|\(m\.f=(\[.*?\])\)\)", re.S)
+_BUILD_ROOT = "https://abs.twimg.com/x-web/x-web/"
 _ALLOWED_RE = re.compile(ALLOWED_HOSTS_PATTERN, re.IGNORECASE)
 _EXCLUDED_RE = re.compile(EXCLUDED_HOSTS_PATTERN, re.IGNORECASE)
 _NUMBERS = re.compile(r"[^\d]+")

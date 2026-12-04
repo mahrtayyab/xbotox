@@ -12,12 +12,8 @@ import math
 import re
 from typing import List, Sequence, Union
 
-from .constants import (
-    FRAME_INDEX,
-    FRAME_TIME_INDICES,
-    ROW_INDEX,
-    TOTAL_TIME, _NUMBERS,
-)
+from .constants import TOTAL_TIME, _NUMBERS
+from .indices import DEFAULT_INDICES, Indices
 
 
 def js_round(num: float) -> float:
@@ -26,11 +22,7 @@ def js_round(num: float) -> float:
 
 
 def solve(value: float, min_val: float, max_val: float, rounding: bool) -> Union[float, int]:
-    """Map a 0..255 byte onto ``min_val..max_val``.
-
-    ``rounding=True`` truncates (used for the rotation angle), otherwise the result is
-    rounded to two decimals, which is what the SVG path commands carry.
-    """
+    """Map a 0..255 byte onto ``min_val.max_val``."""
     result = value * (max_val - min_val) / 255 + min_val
     return math.floor(result) if rounding else round(result, 2)
 
@@ -41,11 +33,7 @@ def is_odd(num: int) -> float:
 
 
 def float_to_hex(x: float) -> str:
-    """Port of the client's float->hex helper (integer part, ``.``, fraction digits).
-
-    It emits **uppercase** digits via ``chr(digit + 55)``; callers must lower-case the
-    result, exactly like the reference implementation does.
-    """
+    """Port of the client's float->hex helper (integer part, ``.``, fraction digits)."""
     result: List[str] = []
     quotient = int(x)
     fraction = x - quotient
@@ -75,11 +63,7 @@ def rotation_matrix(degrees: float) -> List[float]:
 
 
 class CubicBezier:
-    """CSS ``cubic-bezier(x1, y1, x2, y2)`` evaluation by bisection.
-
-    Same scheme (and same 1e-5 tolerance) as the browser client, so the sampled value
-    stays bit-compatible with what the page produces.
-    """
+    """CSS ``cubic-bezier(x1, y1, x2, y2)`` evaluation by bisection (1e-5 tolerance)."""
 
     def __init__(self, curves: Sequence[float]):
         self.curves = list(curves)
@@ -117,13 +101,7 @@ class CubicBezier:
         return self._calc(self.curves[1], self.curves[3], mid)
 
 def path_rows(d_attr: str) -> List[List[int]]:
-    """Split an SVG ``d`` attribute into numeric rows, exactly like the client.
-
-    The first nine characters (``M 10,30 ``) are dropped, then every ``C`` command
-    starts a new segment, and all non-digits are treated as separators. Each resulting
-    row has 11 numbers: two colours (3+3), a rotation angle and four bezier control
-    points.
-    """
+    """Split an SVG ``d`` attribute into numeric rows, exactly like the client."""
     return [
         [int(x) for x in _NUMBERS.sub(" ", part).strip().split()]
         for part in d_attr[9:].split("C")
@@ -155,27 +133,24 @@ def animate(frames: Sequence[int], target_time: float) -> str:
     return re.sub(r"[.-]", "", "".join(parts))
 
 
-def animation_key(key_bytes: Sequence[int], frames: Sequence[str]) -> str:
-    """Derive the ``animation_key`` salt from the site key and the four frames.
-
-    All three inputs - which frame, which row and the sampling time - come from
-    nibbles of the site-verification key, so the whole salt is a deterministic
-    function of the page response.
-    """
-    if len(key_bytes) < max(ROW_INDEX, FRAME_INDEX, *FRAME_TIME_INDICES) + 1:
-        raise ValueError(
-            f"site key must be at least "
-            f"{max(ROW_INDEX, FRAME_INDEX, *FRAME_TIME_INDICES) + 1} bytes, "
-            f"got {len(key_bytes)}"
-        )
+def animation_key(
+    key_bytes: Sequence[int],
+    frames: Sequence[str],
+    indices: Indices = DEFAULT_INDICES,
+) -> str:
+    """Derive the ``animation_key`` salt from the site key, the four frames and
+    the (dynamically recovered) build indices."""
+    need = max(indices.row, indices.frame, *indices.frame_time) + 1
+    if len(key_bytes) < need:
+        raise ValueError(f"site key must be at least {need} bytes, got {len(key_bytes)}")
     if len(frames) != 4:
         raise ValueError(f"expected 4 animation frames, got {len(frames)}")
 
-    row_index = key_bytes[ROW_INDEX] % 16
+    row_index = key_bytes[indices.row] % 16
     frame_time = 1
-    for i in FRAME_TIME_INDICES:
+    for i in indices.frame_time:
         frame_time *= key_bytes[i] % 16
     frame_time = js_round(frame_time / 10) * 10
 
-    rows = path_rows(frames[key_bytes[FRAME_INDEX] % 4])
+    rows = path_rows(frames[key_bytes[indices.frame] % 4])
     return animate(rows[row_index], frame_time / TOTAL_TIME)
