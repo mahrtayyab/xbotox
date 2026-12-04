@@ -1,7 +1,7 @@
 import asyncio, base64, json, pathlib
-import src.xbotox.client as client_mod
-from src.xbotox import XBotox
-from src.xbotox.indices import extract_indices
+import xbotox.client as client_mod
+from xbotox import XBotox
+from xbotox.indices import extract_indices
 
 FIX = pathlib.Path(__file__).parent / "fixtures" / "browser.json"
 
