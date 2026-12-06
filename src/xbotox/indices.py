@@ -25,7 +25,7 @@ class Indices:
     frame_time: Tuple[int, ...]
     frame: int = 5                      # key_bytes[5] % 4 selects the SVG
 
-DEFAULT_INDICES = Indices(row=39, frame_time=(31, 19, 41))
+DEFAULT_INDICES = Indices(row=16, frame_time=(33, 37, 44))
 
 
 def extract_indices(sign_text: str) -> Indices:

@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.1] - 2026-12-06
+- Updated default Indices
+- Removed redundant debug code
+
 ## [0.2.0] - 2026-12-04
 
 ### Added

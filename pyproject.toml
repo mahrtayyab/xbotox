@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "xbotox"
-version = "0.2.0"
+version = "0.2.1"
 description = "Generate X web client transaction IDs from page HTML."
 keywords = [
     "x",

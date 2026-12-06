@@ -55,10 +55,7 @@ class TransactionGenerator:
         keys = PageKeys.from_html(html)
         try:
             indices = await extract_indices_dynamic(html, get, follow=follow)
-            if indices != DEFAULT_INDICES:
-                warnings.warn(f"xbotox: signer build changed; extracted {indices}", stacklevel=2)
         except (SignerNotFoundError, IndicesError):
-            traceback.print_exc()
             if not fallback:
                 raise
             warnings.warn(
