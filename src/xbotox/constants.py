@@ -36,7 +36,7 @@ TOKEN_LENGTH = 94
 # in ``indices.py`` as ``DEFAULT_INDICES`` and are recovered dynamically there.
 
 #: Hosts that receive the header, as seen in the client's ``ic`` regexp.
-ALLOWED_HOSTS_PATTERN = r"^(?:jf|grok|api|mobile)\.(?:twitter|x)\.com$"
+ALLOWED_HOSTS_PATTERN = r"^(?:(?:jf|grok|api|mobile)\.)?(?:twitter|x)\.com$"
 
 #: Hosts explicitly excluded even though they would otherwise match (client's ``ac``).
 EXCLUDED_HOSTS_PATTERN = r"^caps\.(?:twitter|x)\.com$"
