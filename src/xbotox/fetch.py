@@ -14,6 +14,21 @@ DEFAULT_HEADERS = {
     "accept-language": "en-US,en;q=0.9",
 }
 
+# wreq exposes separate exception classes without a common transport base.
+_TRANSPORT_ERRORS = (
+    OSError,
+    wreq.BodyError,
+    wreq.ConnectionError,
+    wreq.ConnectionResetError,
+    wreq.DecodingError,
+    wreq.ProxyConnectionError,
+    wreq.RedirectError,
+    wreq.RequestError,
+    wreq.StatusError,
+    wreq.TimeoutError,
+    wreq.TlsError,
+)
+
 
 def default_client(*, timeout: float = 30.0, headers: Optional[Mapping[str, str]] = None) -> wreq.Client:
     """A browser-emulating client; reuse one across the whole signer chain."""

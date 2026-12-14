@@ -1,14 +1,17 @@
 import hashlib
 import os
-import traceback
+import warnings
 from typing import Optional
 
-import warnings
-from .fetch import DEFAULT_HEADERS, default_client
+from .fetch import DEFAULT_HEADERS, _TRANSPORT_ERRORS, default_client
 from .exceptions import HostNotAllowlistedError, IndicesError, SignerNotFoundError
 from .models import PageKeys, TransactionTarget
 from .animate import animation_key as _animation_key
-from .indices import DEFAULT_INDICES, Indices, extract_indices_dynamic
+from .indices import (
+    DEFAULT_INDICES,
+    Indices,
+    extract_indices_dynamic,
+)
 from .utils import resolve_target, current_time, make_preimage, encode_token
 
 
@@ -31,6 +34,8 @@ class TransactionGenerator:
         session=None,
         fallback: bool = True,
         follow: bool = True,
+        max_chunks: int = 60,
+        batch_size: int = 60,
     ) -> "TransactionGenerator":
         """Fetch the page AND the signer chunk, recovering indices dynamically.
 
@@ -40,26 +45,33 @@ class TransactionGenerator:
             fallback: If True, fall back to ``DEFAULT_INDICES`` when extraction
                 fails (with a warning). If False, raise — the maintainable mode.
             follow: Follow the signer's sub-imports if the indices aren't inline.
+            max_chunks: Maximum number of additional JavaScript chunks to request.
+            batch_size: Maximum number of those requests to run concurrently.
         """
 
         session = session or default_client()
 
         async def get(u: str) -> str:
-            r = await session.get(u, headers=DEFAULT_HEADERS)
-            status = r.status.as_int()
-            if status >= 400:
-                raise SignerNotFoundError(f"GET {u} returned HTTP {status}")
-            return await r.text()
+            try:
+                r = await session.get(u, headers=DEFAULT_HEADERS)
+                status = r.status.as_int()
+                if status >= 400:
+                    raise SignerNotFoundError(f"GET {u} returned HTTP {status}")
+                return await r.text()
+            except _TRANSPORT_ERRORS as exc:
+                raise SignerNotFoundError(f"GET {u} failed: {exc}") from exc
 
         html = await get(url)
         keys = PageKeys.from_html(html)
         try:
-            indices = await extract_indices_dynamic(html, get, follow=follow)
-        except (SignerNotFoundError, IndicesError):
+            indices = await extract_indices_dynamic(
+                html, get, follow=follow, max_chunks=max_chunks, batch_size=batch_size
+            )
+        except (SignerNotFoundError, IndicesError) as exc:
             if not fallback:
                 raise
             warnings.warn(
-                "xbotox: dynamic index extraction failed; using DEFAULT_INDICES (build-specific)",
+                f"xbotox: dynamic index extraction failed ({exc}); using DEFAULT_INDICES (build-specific)",
                 stacklevel=2,
             )
             indices = DEFAULT_INDICES
@@ -109,9 +121,8 @@ class TransactionGenerator:
         time_now = current_time()
         rand = os.urandom(1)[0]
         key_bytes = self._keys.key_bytes
-        anim_key = _animation_key(key_bytes, self._keys.frames, self._indices)
         digest = hashlib.sha256(
-            make_preimage(method.upper(), path, time_now, anim_key).encode()
+            make_preimage(method.upper(), path, time_now, self.animation_key).encode()
         ).digest()
         return encode_token(key_bytes, time_now, digest[:16], rand)
 

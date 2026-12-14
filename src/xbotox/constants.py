@@ -4,11 +4,7 @@ import re
 META_RE = re.compile(r'<meta[^>]+name="twitter-site-verification"[^>]+content="([^"]+)"')
 META_RE_ALT = re.compile(r'content="([^"]+)"[^>]+name="twitter-site-verification"')
 
-#: ``id="loading-x-anim-N"`` ... up to the end of the enclosing SVG element.
-_SVG_FRAME_RE = re.compile(r'id="loading-x-anim-(\d)"[^>]*>(.*?)</svg>', re.S)
-_PATH_D_RE = re.compile(r'<path[^>]*\sd="([^"]+)"')
-_ANY_D_RE = re.compile(r'\sd="([^"]+)"')
-_ID_RE = re.compile(r'id="loading-x-anim-(\d)"')
+_FRAME_ID_RE = re.compile(r"loading-x-anim-(\d+)")
 
 #: Unix epoch (seconds) that the token clock is relative to: 2023-05-01T07:00:00Z.
 EPOCH_SECONDS = 1682924400
@@ -46,16 +42,23 @@ JF_HOST_SUFFIX = ".jf.x.com"
 JF_HOST = "jf.x.com"
 JF_PATH = "jf"
 JF_METHOD = "PATCH"
-# Current build (verified live): row 39, frame_time (31, 19, 41). FALLBACK ONLY.
-
-INDICES_REGEX = re.compile(r"\(\w{1}\[(\d{1,2})\],\s*16\)")
-_SIGNER_MARKERS = ("16829244", "obfiowerehiring")
+# NOTE: the authoritative INDEX regex / signer markers live in ``indices.py``.
+# They are mirrored here only for backwards compatibility. Both builds seen in
+# the wild are matched by the same expression:
+#   x-web          (t[24],16)  (t[8],16) (t[3],16) (t[14],16)
+#   responsive-web (n[24], 16) (n[25], 16) (n[37], 16) (n[43], 16)
+# ``\w{1,2}`` is required: the responsive-web build uses two-character minified
+# identifiers, so the old ``\w{1}`` silently failed on it.
+INDICES_REGEX = re.compile(r"\(\w{1,2}\[(\d{1,2})\],\s*16\)")
+# ``0x644f6370`` is the obfuscated form of the epoch and appears in both builds;
+# the decimal/``e2` forms cover builds where the constant was inlined.
+_SIGNER_MARKERS = ("16829244", "obfiowerehiring", "0x644f6370", "16829244e2")
 
 _ENTRY_URL_RE = re.compile(r"https://abs\.twimg\.com/x-web/x-web/entry-client-[\w-]+\.js")
 _TID_WIRING_RE = re.compile(r"getClientTransactionId:\(\w+,\w+\)=>(\w+)\(")
 _ONDEMAND_RE = re.compile(r",(\d+):[\"']ondemand\.s[\"']")
 _ONDEMAND_HASH = r',{}:"([0-9a-f]+)"'
-_IMPORT_RE = re.compile(r"""(?:from|import\()\s*["'`]([^"'`]+\.js)["'`]""")
+_IMPORT_RE = re.compile(r"""(?:from|import)\s*\(?\s*["'`]([^"'`]+\.js)["'`]""")
 _MAPDEPS_RE = re.compile(r"m\.f\|\|\(m\.f=(\[.*?\])\)\)", re.S)
 _BUILD_ROOT = "https://abs.twimg.com/x-web/x-web/"
 _ALLOWED_RE = re.compile(ALLOWED_HOSTS_PATTERN, re.IGNORECASE)

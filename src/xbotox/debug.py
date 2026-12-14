@@ -6,7 +6,7 @@ import datetime
 import hashlib
 from dataclasses import dataclass
 
-from .constants import EPOCH_SECONDS, KEYWORD
+from .constants import EPOCH_SECONDS, KEYWORD, TOKEN_BYTES
 
 
 @dataclass
@@ -23,12 +23,12 @@ class DecodedToken:
 
 def decode_token(tid: str) -> DecodedToken:
     """Unmask and parse a 94-character x-client-transaction-id."""
-    raw = base64.b64decode(tid + "=" * (-len(tid) % 4))
+    raw = base64.b64decode(tid + "=" * (-len(tid) % 4), validate=True)
+    if len(raw) != TOKEN_BYTES:
+        raise ValueError(f"token is {len(raw)} bytes, expected {TOKEN_BYTES}")
+
     mask = raw[0]
     payload = bytes(b ^ mask for b in raw[1:])  # undo the XOR mask
-
-    if len(payload) != 69:
-        raise ValueError(f"payload is {len(payload)} bytes, expected 69 (48+4+16+1)")
 
     key_bytes = payload[:48]
     time_now = int.from_bytes(payload[48:52], "little")

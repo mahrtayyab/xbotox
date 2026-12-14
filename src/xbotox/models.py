@@ -1,59 +1,63 @@
 import base64
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from typing import Tuple, Optional, List, Sequence
-from .constants import META_RE, META_RE_ALT, KEY_SIZE, _SVG_FRAME_RE, _PATH_D_RE, _ID_RE, _ANY_D_RE
+
+from .constants import META_RE, META_RE_ALT, KEY_SIZE, _FRAME_ID_RE
 from .exceptions import PageKeyError
 
-def _frames_from_scoped_markup(html: str) -> List[Optional[str]]:
-    """Preferred strategy: parse each frame inside its own element."""
-    frames: List[Optional[str]] = [None] * 4
-    for match in _SVG_FRAME_RE.finditer(html):
-        paths = _PATH_D_RE.findall(match.group(2))
-        if paths:
-            frames[int(match.group(1))] = paths[-1]
-    return frames
+_FRAME_IDS = ("0", "1", "2", "3")
 
 
-def _frames_from_slices(html: str) -> List[Optional[str]]:
-    """Fallback: slice the document at each ``loading-x-anim-N`` anchor.
+class _FrameParser(HTMLParser):
+    """Collect paths only inside the element that owns the frame ID."""
 
-    Handles markup we cannot scope by a closing tag (e.g. a ``<div>`` wrapper with
-    arbitrarily nested children), which is the shape the old webpack client used.
-    """
-    anchors = [m for m in _ID_RE.finditer(html)]
-    frames: List[Optional[str]] = [None] * 4
-    for i, anchor in enumerate(anchors):
-        end = anchors[i + 1].start() if i + 1 < len(anchors) else len(html)
-        segment = html[anchor.start():end]
-        paths = _ANY_D_RE.findall(segment)
-        if paths:
-            frames[int(anchor.group(1))] = paths[-1]
-    return frames
+    def __init__(self) -> None:
+        super().__init__()
+        self.frames: dict[str, str] = {}
+        self._frame: str | None = None
+        self._owner: str | None = None
+        self._depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        match = _FRAME_ID_RE.fullmatch(attributes.get("id") or "")
+        if match:
+            frame = match.group(1)
+            if frame not in _FRAME_IDS:
+                raise PageKeyError(f"unexpected loading-x-anim frame {frame}; expected 0–3")
+            if self._frame is not None:
+                raise PageKeyError(f"frame {frame} is nested inside frame {self._frame}")
+            self._frame, self._owner, self._depth = frame, tag, 1
+        elif self._frame is not None:
+            # The ID can be on the SVG itself or on a wrapper with nested divs.
+            if tag == self._owner:
+                self._depth += 1
+            if tag == "path" and (path := attributes.get("d")):
+                self.frames[self._frame] = path
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == self._owner:
+            self._depth -= 1
+            if self._depth == 0:
+                self._frame = self._owner = None
 
 
 def frames_from_html(html: str) -> Tuple[str, ...]:
     """Return the four animated ``d`` attributes in frame-number order."""
-    frames = _frames_from_scoped_markup(html)
-    if any(f is None for f in frames):
-        fallback = _frames_from_slices(html)
-        frames = [cur or alt for cur, alt in zip(frames, fallback)]
-    if any(f is None for f in frames):
-        missing = [str(i) for i, f in enumerate(frames) if f is None]
-        raise PageKeyError(f"could not find loading-x-anim frame(s) {', '.join(missing)} in the document. x.com only ships them in the browser-targeted HTML; a plain HTTP fetch often returns a shell without them - load the page in a real browser and reuse that HTML.")
-    return tuple(frames)  # type: ignore[return-value]
+    parser = _FrameParser()
+    parser.feed(html)
+    parser.close()
+    missing = [frame for frame in _FRAME_IDS if frame not in parser.frames]
+    if missing:
+        raise PageKeyError(f"could not find loading-x-anim frame(s) {', '.join(missing)} in the document")
+    return tuple(parser.frames[frame] for frame in _FRAME_IDS)
 
 
 def frames_from_svgs(svg_markup: Sequence[str]) -> Tuple[str, ...]:
     """Return the four animated ``d`` attributes from a list of SVG outerHTML strings."""
-    frames: List[Optional[str]] = [None] * 4
-    for markup in svg_markup:
-        ident = _ID_RE.search(markup)
-        paths = _PATH_D_RE.findall(markup) or _ANY_D_RE.findall(markup)
-        if ident and paths:
-            frames[int(ident.group(1))] = paths[-1]
-    if any(f is None for f in frames):
-        raise PageKeyError(f"expected 4 loading-x-anim SVGs, got {len(svg_markup)} usable element(s)")
-    return tuple(frames)  # type: ignore[return-value]
+    return frames_from_html("".join(svg_markup))
+
 
 @dataclass(frozen=True)
 class PageKeys:
@@ -92,12 +96,12 @@ class PageKeys:
     def key_bytes(self) -> List[int]:
         """The site-verification key, base64-decoded to 48 bytes."""
         padded = self.key_b64 + "=" * ((4 - len(self.key_b64) % 4) % 4)
-        raw = base64.b64decode(padded)
-        if len(raw) < KEY_SIZE:
-            raise PageKeyError(
-                f"site key decoded to {len(raw)} bytes, expected {KEY_SIZE}; the "
-                "meta tag is truncated or was not the one X served"
-            )
+        try:
+            raw = base64.b64decode(padded, validate=True)
+        except ValueError as exc:
+            raise PageKeyError("site key is not valid base64") from exc
+        if len(raw) != KEY_SIZE:
+            raise PageKeyError(f"site key decoded to {len(raw)} bytes, expected {KEY_SIZE}")
         return list(raw)
 
     def __repr__(self) -> str:

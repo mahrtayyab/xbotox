@@ -3,6 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![PyPI version](https://img.shields.io/pypi/v/xbotox.svg)](https://pypi.org/project/xbotox/)
+[![PyPI Downloads](https://static.pepy.tech/personalized-badge/xbotox?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=PyPI%20Downloads)](https://pepy.tech/projects/xbotox)
 
 `xbotox` generates the `x-client-transaction-id` header used by the X web client.
 
@@ -48,10 +49,10 @@ ones you supply):
 from xbotox import XBotox, Indices
 
 client = XBotox.from_html(page_html)
-# or pin known-good indices:
+# or pin known-good indices (x-web bundle, verified Dec 2026):
 client = XBotox.from_html(
     page_html,
-    indices=Indices(row=39, frame_time=(31, 19, 41))
+    indices=Indices(row=24, frame_time=(8, 3, 14))
 )
 tid = await client.generate_token(url, method)
 ```
@@ -157,7 +158,8 @@ manifest first (in array order) and identifies the signer by the epoch constant
 `1682924400` (minified `16829244e2`). It then extracts the indices with:
 
 ```python
-INDICES_REGEX = re.compile(r"\(\w{1}\[(\d{1,2})\],\s*16\)")   # "(e[39],16),…"
+# Matches both builds: x-web "(t[24],16)" and responsive-web "(n[24], 16)".
+INDICES_REGEX = re.compile(r"\(\w{1,2}\[(\d{1,2})\],\s*16\)")
 # first match = row_index, the rest = frame_time_indices
 ```
 

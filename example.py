@@ -1,14 +1,14 @@
 import asyncio
-from xbotox import XBotox
+from xbotox import XBotox, XClientTransactionError
 
 
 async def main():
-    # Dynamic: fetches the page + signer chunk and recovers the indices.
-    client = await XBotox.from_url()
+    # The dynamic example must not present fallback values as a successful lookup.
+    client = await XBotox.from_url(fallback=True)
     print(client)
     print("indices:", client.indices)
 
-    tid = await client.generate_token("https://api.x.com/1.1/flow/viewer.json", "POST")
+    tid = await client.generate_token("https://jf.x.com/onboarding/web/actions/begin_login", "POST")
     print(tid)
 
     # Offline / HTML-only fast path (uses DEFAULT_INDICES unless you pass your own):
@@ -17,4 +17,7 @@ async def main():
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except XClientTransactionError as exc:
+        raise SystemExit(f"xbotox: {exc}. No token generated.") from None

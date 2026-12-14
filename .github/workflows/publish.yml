@@ -1,0 +1,106 @@
+name: Publish to PyPI
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ pyproject.toml ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-pypi
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ !github.event.created && !github.event.deleted }}
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - run: python3 -m pip install packaging
+
+      - name: Check for a version bump newer than PyPI
+        id: version
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        shell: "python3 {0}"
+        run: |
+          import json
+          import os
+          import subprocess
+          import tomllib
+          from urllib.request import Request, urlopen
+
+          from packaging.version import Version
+
+          # Compare against the start of the entire push, including multi-commit pushes.
+          before = subprocess.check_output(
+              ["git", "show", f"{os.environ['BEFORE_SHA']}:pyproject.toml"], text=True
+          )
+          previous = Version(tomllib.loads(before)["project"]["version"])
+          with open("pyproject.toml", "rb") as file:
+              project = tomllib.load(file)["project"]
+          current = Version(project["version"])
+          if current <= previous:
+              print(f"No version bump ({previous} -> {current}); skipping publication.")
+              raise SystemExit(0)
+
+          request = Request(
+              f"https://pypi.org/simple/{project['name']}/",
+              headers={"Accept": "application/vnd.pypi.simple.v1+json"},
+          )
+          with urlopen(request, timeout=15) as response:
+              latest = max(Version(v) for v in json.load(response)["versions"])
+          if current <= latest:
+              print(f"PyPI already has {latest}; skipping {current}.")
+              raise SystemExit(0)
+
+          print(f"New release: {previous} -> {current}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"version={current}", file=output)
+
+      - name: Build distributions and test the wheel
+        if: steps.version.outputs.version != ''
+        run: |
+          python3 -m pip install build twine pytest pytest-asyncio
+          python3 -m build
+          python3 -m twine check --strict dist/*
+          python3 -m pip install dist/*.whl
+          python3 -m pytest tests/
+
+      - uses: actions/upload-artifact@v5
+        if: steps.version.outputs.version != ''
+        with:
+          name: distributions
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: needs.build.outputs.version != ''
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/xbotox/${{ needs.build.outputs.version }}/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: distributions
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
